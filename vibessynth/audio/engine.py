@@ -51,12 +51,9 @@ class AudioEngine:
         """
         Trigger a new voice at the given frequency.
         """
-        # Avoid duplicate voices for the same frequency (monophonic per key)
-        # Note: In a real polyphonic synth, triggering the same key again might 
-        # retrigger the envelope or steal the voice. Here we just ignore if active.
-        for voice in self.active_voices:
-            if voice.frequency == frequency and voice.is_active:
-                return
+        # Strict Retrigger: Stop any existing voice with the same frequency
+        # We iterate backwards or create a new list to safely modify
+        self.active_voices = [v for v in self.active_voices if v.frequency != frequency]
 
         osc = SineOscillator(frequency, self.sample_rate)
         env = ADSREnvelope(
