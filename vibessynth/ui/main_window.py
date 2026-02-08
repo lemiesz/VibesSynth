@@ -2,6 +2,7 @@ from PyQt6.QtWidgets import QMainWindow, QVBoxLayout, QHBoxLayout, QWidget
 from vibessynth.audio.engine import AudioEngine
 from PyQt6.QtCore import QTimer, Qt
 from vibessynth.visualizer.spectrum import SpectrumVisualizer
+from vibessynth.visualizer.oscilloscope import OscilloscopeVisualizer
 from vibessynth.ui.keyboard import KeyboardWidget
 from vibessynth.ui.controls import ADSRControlWidget
 
@@ -22,8 +23,15 @@ class MainWindow(QMainWindow):
         central_widget.setLayout(main_layout)
 
         # Top Section: Visualizer (Takes up most space)
-        self.visualizer = SpectrumVisualizer()
-        main_layout.addWidget(self.visualizer, stretch=1)
+        # We want to stack two visualizers vertically
+        visualizer_layout = QVBoxLayout()
+        main_layout.addLayout(visualizer_layout, stretch=1)
+
+        self.spectrum_visualizer = SpectrumVisualizer()
+        visualizer_layout.addWidget(self.spectrum_visualizer)
+        
+        self.oscilloscope_visualizer = OscilloscopeVisualizer()
+        visualizer_layout.addWidget(self.oscilloscope_visualizer)
 
         # Bottom Section: Keyboard and ADSR
         bottom_layout = QHBoxLayout()
@@ -116,7 +124,8 @@ class MainWindow(QMainWindow):
         # This requires updating the AudioEngine to expose it.
         # For now, we'll access a property we're about to add to AudioEngine.
         if hasattr(self.audio_engine, 'last_buffer'):
-            self.visualizer.update_plot(self.audio_engine.last_buffer)
+            self.spectrum_visualizer.update_plot(self.audio_engine.last_buffer)
+            self.oscilloscope_visualizer.update_plot(self.audio_engine.last_buffer)
 
     def closeEvent(self, event):
         """Clean up audio stream on close."""
