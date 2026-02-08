@@ -2,17 +2,27 @@ import numpy as np
 import sounddevice as sd
 from typing import List, Optional
 from vibessynth.audio.oscillator import Oscillator, SineOscillator
+from vibessynth.audio.voice import Voice
+from vibessynth.audio.envelope import ADSREnvelope
 
 class AudioEngine:
     """
-    Manages audio playback and mixing of oscillators.
+    Manages audio playback and mixing of voices.
     """
     def __init__(self, sample_rate: float = 44100, block_size: int = 1024):
         self.sample_rate = sample_rate
         self.block_size = block_size
-        self.active_oscillators: List[Oscillator] = []
+        self.active_voices: List[Voice] = []
         self.stream: Optional[sd.OutputStream] = None
         self.last_buffer = np.zeros(block_size, dtype=np.float32)
+        
+        # Default ADSR parameters
+        self.adsr = {
+            'attack': 0.1,
+            'decay': 0.2,
+            'sustain': 0.7,
+            'release': 0.5
+        }
 
     def start(self):
         """Starts the audio stream."""
@@ -29,27 +39,44 @@ class AudioEngine:
         if self.stream:
             self.stream.stop()
             self.stream.close()
+            
+    def set_adsr(self, attack: float, decay: float, sustain: float, release: float):
+        """Updates the global ADSR parameters for new notes."""
+        self.adsr['attack'] = attack
+        self.adsr['decay'] = decay
+        self.adsr['sustain'] = sustain
+        self.adsr['release'] = release
 
     def play_note(self, frequency: float):
         """
-        Adds a new SineOscillator at the given frequency.
+        Trigger a new voice at the given frequency.
         """
-        # Avoid duplicate oscillators for the same frequency (monophonic per key)
-        for osc in self.active_oscillators:
-            if osc.frequency == frequency:
+        # Avoid duplicate voices for the same frequency (monophonic per key)
+        # Note: In a real polyphonic synth, triggering the same key again might 
+        # retrigger the envelope or steal the voice. Here we just ignore if active.
+        for voice in self.active_voices:
+            if voice.frequency == frequency and voice.is_active:
                 return
 
-        new_osc = SineOscillator(frequency, self.sample_rate)
-        self.active_oscillators.append(new_osc)
+        osc = SineOscillator(frequency, self.sample_rate)
+        env = ADSREnvelope(
+            attack=self.adsr['attack'],
+            decay=self.adsr['decay'],
+            sustain_level=self.adsr['sustain'],
+            release=self.adsr['release'],
+            sample_rate=self.sample_rate
+        )
+        
+        new_voice = Voice(osc, env)
+        self.active_voices.append(new_voice)
 
     def stop_note(self, frequency: float):
         """
-        Removes the oscillator with the given frequency.
+        Trigger release for voices with the given frequency.
         """
-        self.active_oscillators = [
-            osc for osc in self.active_oscillators 
-            if osc.frequency != frequency
-        ]
+        for voice in self.active_voices:
+            if voice.frequency == frequency:
+                voice.trigger_release()
 
     def _audio_callback(self, outdata, frames, time, status):
         """
@@ -61,30 +88,45 @@ class AudioEngine:
         # Initialize buffer with zeros
         mixed_signal = np.zeros(frames, dtype=np.float32)
         
-        # Mix samples from all active oscillators
-        # We use a copy of the list to avoid modification during iteration issues
-        # (though strictly speaking, we should use a lock if accessed from multiple threads)
-        active_oscs = list(self.active_oscillators)
+        # Mix samples from all active voices
+        # We work on a copy/snapshot of the list for this block
+        current_voices = list(self.active_voices)
         
-        if not active_oscs:
+        if not current_voices:
              outdata.fill(0)
+             # Also clear the visualizer buffer if idle, or keep last?
+             # Let's clear it to show silence
+             self.last_buffer.fill(0)
              return
 
-        for osc in active_oscs:
-            mixed_signal += osc.next_samples(frames)
-            
-        # Simple Limiter / Normalization to prevent clipping
-        # Divides by number of oscillators to keep volume in check, 
-        # or hard clip to [-1, 1]
+        for voice in current_voices:
+            try:
+                samples = voice.get_samples(frames)
+                mixed_signal += samples
+            except Exception as e:
+                print(f"Error generating samples for voice: {e}")
+
+        # Simple Limiter / Normalization
+        # With polyphony and envelopes, amplitude can sum up > 1.0 quickly.
+        # Soft clipping or dividing by a safe number.
+        # Let's use a tanh soft clipper for a more musical distortion if we clip
+        # mixed_signal = np.tanh(mixed_signal) 
         
-        # Method 1: Hard Clipping
-        # np.clip(mixed_signal, -1.0, 1.0, out=mixed_signal)
-        
-        # Method 2: Averaging (so volume doesn't explode with chords)
-        if len(active_oscs) > 0:
-            mixed_signal /= len(active_oscs)
+        # Or just simple scaling if many voices
+        if len(current_voices) > 0:
+            # simple heuristic to avoid massive clipping
+            scale_factor = 1.0 / (1.0 + np.sqrt(len(current_voices)) * 0.5)
+            mixed_signal *= scale_factor
             
-        # Store for visualizer (not thread safe but okay for visualization)
+        # Hard clip final output to valid range
+        np.clip(mixed_signal, -1.0, 1.0, out=mixed_signal)
+
+        # Store for visualizer
         self.last_buffer = mixed_signal
 
         outdata[:] = mixed_signal.reshape(-1, 1)
+        
+        # Cleanup inactive voices (those that finished release)
+        # We modify the main list here. 
+        # Ideally this should be thread-safe but for this simple app it's often okay.
+        self.active_voices = [v for v in self.active_voices if v.is_active]

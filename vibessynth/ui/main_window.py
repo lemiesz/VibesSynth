@@ -3,6 +3,7 @@ from vibessynth.audio.engine import AudioEngine
 from PyQt6.QtCore import QTimer
 from vibessynth.visualizer.spectrum import SpectrumVisualizer
 from vibessynth.ui.keyboard import KeyboardWidget
+from vibessynth.ui.controls import ADSRControlWidget
 
 class MainWindow(QMainWindow):
     def __init__(self):
@@ -24,9 +25,15 @@ class MainWindow(QMainWindow):
         self.visualizer = SpectrumVisualizer()
         layout.addWidget(self.visualizer)
 
+        # ADSR Controls
+        self.adsr_controls = ADSRControlWidget()
+        layout.addWidget(self.adsr_controls)
+        self.adsr_controls.adsr_changed.connect(self.audio_engine.set_adsr)
+
         # Keyboard
         self.keyboard = KeyboardWidget()
         layout.addWidget(self.keyboard)
+
 
         # Connect Keyboard to Audio Engine
         self.keyboard.note_on.connect(self.audio_engine.play_note)
