@@ -4,7 +4,7 @@ from PyQt6.QtCore import QTimer, Qt
 from vibessynth.visualizer.spectrum import SpectrumVisualizer
 from vibessynth.visualizer.oscilloscope import OscilloscopeVisualizer
 from vibessynth.ui.keyboard import KeyboardWidget
-from vibessynth.ui.controls import ADSRControlWidget
+from vibessynth.ui.controls import SynthControlWidget
 
 class MainWindow(QMainWindow):
     def __init__(self):
@@ -41,11 +41,15 @@ class MainWindow(QMainWindow):
         self.keyboard = KeyboardWidget()
         bottom_layout.addWidget(self.keyboard)
         
-        # Bottom Right: ADSR Controls
-        self.adsr_controls = ADSRControlWidget()
-        # self.adsr_controls.setFixedWidth(200) # Optional: constrain width
-        bottom_layout.addWidget(self.adsr_controls)
-        self.adsr_controls.adsr_changed.connect(self.audio_engine.set_adsr)
+        # Bottom Right: Synth Controls (ADSR + Oscillator)
+        self.synth_controls = SynthControlWidget()
+        # self.synth_controls.setFixedWidth(200) # Optional: constrain width
+        bottom_layout.addWidget(self.synth_controls)
+        
+        # Connect Signals
+        self.synth_controls.adsr_changed.connect(self.audio_engine.set_adsr)
+        self.synth_controls.oscillator_type_changed.connect(self.audio_engine.set_oscillator_type)
+        self.synth_controls.morph_amount_changed.connect(self.audio_engine.set_morph_amount)
 
         # Connect Keyboard to Audio Engine
         self.keyboard.note_on.connect(self.audio_engine.play_note)

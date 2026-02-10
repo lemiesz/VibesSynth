@@ -1,7 +1,7 @@
 import numpy as np
 import sounddevice as sd
 from typing import List, Optional
-from vibessynth.audio.oscillator import Oscillator, SineOscillator
+from vibessynth.audio.oscillator import Oscillator, SineOscillator, SquareOscillator, MorphingOscillator, WaveshapingOscillator, HarmonicOscillator
 from vibessynth.audio.voice import Voice
 from vibessynth.audio.envelope import ADSREnvelope
 
@@ -15,6 +15,9 @@ class AudioEngine:
         self.active_voices: List[Voice] = []
         self.stream: Optional[sd.OutputStream] = None
         self.last_buffer = np.zeros(block_size, dtype=np.float32)
+        
+        self.oscillator_type = "sine"
+        self.morph_amount = 0.0
         
         # Default ADSR parameters
         self.adsr = {
@@ -47,6 +50,22 @@ class AudioEngine:
         self.adsr['sustain'] = sustain
         self.adsr['release'] = release
 
+    def set_oscillator_type(self, osc_type: str):
+        """Sets the oscillator type for new notes."""
+        # Normalize keys to match UI or internal logic
+        # Valid: sine, square, morph, waveshaping, harmonic
+        self.oscillator_type = osc_type
+
+    def set_morph_amount(self, amount: float):
+        """Sets the morph amount (0.0 - 1.0). Updates active voices if applicable."""
+        self.morph_amount = np.clip(amount, 0.0, 1.0)
+        
+        # Update active morphing oscillators in real-time
+        for voice in self.active_voices:
+            # Check if oscillator has a 'morph' property
+            if hasattr(voice.oscillator, 'morph'):
+                 voice.oscillator.morph = self.morph_amount
+
     def play_note(self, frequency: float):
         """
         Trigger a new voice at the given frequency.
@@ -55,7 +74,17 @@ class AudioEngine:
         # We iterate backwards or create a new list to safely modify
         self.active_voices = [v for v in self.active_voices if v.frequency != frequency]
 
-        osc = SineOscillator(frequency, self.sample_rate)
+        if self.oscillator_type == "square":
+            osc = SquareOscillator(frequency, self.sample_rate)
+        elif self.oscillator_type == "morph":
+            osc = MorphingOscillator(frequency, self.sample_rate, self.morph_amount)
+        elif self.oscillator_type == "waveshaping":
+            osc = WaveshapingOscillator(frequency, self.sample_rate, self.morph_amount)
+        elif self.oscillator_type == "harmonic":
+            osc = HarmonicOscillator(frequency, self.sample_rate, self.morph_amount)
+        else:
+            osc = SineOscillator(frequency, self.sample_rate)
+
         env = ADSREnvelope(
             attack=self.adsr['attack'],
             decay=self.adsr['decay'],

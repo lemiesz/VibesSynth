@@ -20,11 +20,11 @@ def test_keyboard_signals(qtbot, qapp):
     widget = KeyboardWidget()
     qtbot.addWidget(widget)
     
-    # We expect 8 keys created in init_ui
-    assert len(widget.keys) == 8
+    # We expect 18 keys created in init_ui (C4 to F5)
+    assert len(widget.keys) == 18
     
-    first_key = widget.keys[0] # C4
     expected_freq = 261.63
+    first_key = widget.keys[expected_freq] # C4
     
     # Define signal catchers
     with qtbot.waitSignal(widget.note_on, timeout=1000) as blocker_on:
