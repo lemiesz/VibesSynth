@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from vibessynth.audio.oscillator import SquareOscillator, MorphingOscillator, SineOscillator, WaveshapingOscillator, HarmonicOscillator
+from vibessynth.audio.oscillator import SquareOscillator, MorphingOscillator, SineOscillator, WaveshapingOscillator, HarmonicOscillator, EvenHarmonicOscillator, FibonacciOscillator
 from vibessynth.audio.engine import AudioEngine
 from vibessynth.ui.controls import SynthControlWidget
 from PyQt6.QtWidgets import QApplication
@@ -55,6 +55,37 @@ def test_harmonic_oscillator():
     # m=1 -> Many harmonics
     osc_full = HarmonicOscillator(frequency=1.0, sample_rate=100.0, morph=1.0)
     samples_full = osc_full.next_samples(100)
+    # Check it's different from sine
+    assert not np.allclose(samples_full, ref_samples, atol=0.1)
+
+def test_even_harmonic_oscillator():
+    # m=0 -> fundamental only (sine)
+    osc = EvenHarmonicOscillator(frequency=1.0, sample_rate=100.0, morph=0.0)
+    samples = osc.next_samples(100)
+    ref = SineOscillator(frequency=1.0, sample_rate=100.0)
+    ref_samples = ref.next_samples(100)
+    np.testing.assert_allclose(samples, ref_samples, atol=1e-6)
+    
+    # m=1 -> Many harmonics
+    # Should include 2nd harmonic (f=2.0)
+    osc_full = EvenHarmonicOscillator(frequency=1.0, sample_rate=100.0, morph=1.0)
+    samples_full = osc_full.next_samples(100)
+    
+    # Simple check: samples should be different from sine
+    assert not np.allclose(samples_full, ref_samples, atol=0.1)
+
+def test_fibonacci_oscillator():
+    # m=0 -> fundamental only (sine)
+    osc = FibonacciOscillator(frequency=1.0, sample_rate=100.0, morph=0.0)
+    samples = osc.next_samples(100)
+    ref = SineOscillator(frequency=1.0, sample_rate=100.0)
+    ref_samples = ref.next_samples(100)
+    np.testing.assert_allclose(samples, ref_samples, atol=1e-6)
+    
+    # m=1 -> Many harmonics (1, 2, 3, 5, 8...)
+    osc_full = FibonacciOscillator(frequency=1.0, sample_rate=100.0, morph=1.0)
+    samples_full = osc_full.next_samples(100)
+    
     # Check it's different from sine
     assert not np.allclose(samples_full, ref_samples, atol=0.1)
 

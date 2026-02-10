@@ -204,14 +204,101 @@ class HarmonicOscillator(Oscillator):
                 if self.frequency * n < self.sample_rate / 2:
                     samples += weight * (1.0/n) * np.sin(phases * n)
         
-        # Normalize? 
-        # A perfect square wave (infinite harmonics) sums to pi/4 * sign(sin)??? 
-        # Actually 4/pi * (sin + 1/3sin...) = square with amplitude 1.
-        # So sum of (1/n) series converges to pi/4. 
-        # If we just sum sin + 1/3sin, peak is somewhat higher than 1? 
-        # Square wave fundamental is 4/pi * sin. So 1.27 * sin.
-        # If we strictly sum 1/k, we get approx 0.78 * square?
-        # Let's leave it as is, audio engine has a safeguard limiter/clipper.
+        self.phase = (self.phase + num_samples * phase_increment) % (2 * np.pi)
+        return samples.astype(np.float32)
+
+class EvenHarmonicOscillator(Oscillator):
+    """
+    Oscillator that builds a wave by adding EVEN harmonics to the fundamental.
+    Fundamental (1st) + 2nd + 4th + 6th...
+    """
+    def __init__(self, frequency: float, sample_rate: float = 44100, morph: float = 0.0):
+        super().__init__(frequency, sample_rate)
+        self._morph = morph
+        self.max_harmonics = 20 
+        
+    @property
+    def morph(self):
+        return self._morph
+        
+    @morph.setter
+    def morph(self, value):
+        self._morph = np.clip(value, 0.0, 1.0)
+        
+    def next_samples(self, num_samples: int) -> np.ndarray:
+        phase_increment = 2 * np.pi * self.frequency / self.sample_rate
+        phases = self.phase + np.arange(num_samples) * phase_increment
+        
+        # Start with fundamental (1st harmonic)
+        samples = np.sin(phases)
+        
+        num_additional = self.max_harmonics - 1
+        scaled_morph = self._morph * num_additional
+        
+        for i in range(num_additional):
+            # i=0 -> 2nd harmonic, i=1 -> 4th harmonic...
+            k = i + 1
+            n = 2 * k # 2, 4, 6...
+            
+            weight = np.clip(scaled_morph - i, 0.0, 1.0)
+            
+            if weight > 0:
+                if self.frequency * n < self.sample_rate / 2:
+                    # 1/n amplitude scaling
+                    samples += weight * (1.0/n) * np.sin(phases * n)
+        
+        self.phase = (self.phase + num_samples * phase_increment) % (2 * np.pi)
+        return samples.astype(np.float32)
+
+class FibonacciOscillator(Oscillator):
+    """
+    Oscillator that builds a wave by adding harmonics at Fibonacci series intervals.
+    Harmonics: 1, 2, 3, 5, 8, 13, 21, 34...
+    """
+    def __init__(self, frequency: float, sample_rate: float = 44100, morph: float = 0.0):
+        super().__init__(frequency, sample_rate)
+        self._morph = morph
+        # Fibonacci sequence up to a reasonable limit
+        # 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144...
+        self.fib_sequence = [1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377]
+        self.max_harmonics = len(self.fib_sequence)
+        
+    @property
+    def morph(self):
+        return self._morph
+        
+    @morph.setter
+    def morph(self, value):
+        self._morph = np.clip(value, 0.0, 1.0)
+        
+    def next_samples(self, num_samples: int) -> np.ndarray:
+        phase_increment = 2 * np.pi * self.frequency / self.sample_rate
+        phases = self.phase + np.arange(num_samples) * phase_increment
+        
+        # Start with fundamental (index 0 in sequence usually, but here 1 is F_1 and F_2)
+        # Sequence: 1, 2, 3, 5, 8...
+        
+        samples = np.zeros(num_samples, dtype=np.float32)
+        
+        # We start with at least fundamental (1) if morph > 0 (or even if 0?) 
+        # Actually usually morph=0 means pure sine (fundamental).
+        # So we always add fundamental.
+        samples += np.sin(phases)
+        
+        # Add additional Fibonacci harmonics based on morph
+        # Additional series: 2, 3, 5, 8...
+        additional_fibs = self.fib_sequence[1:] # Skip 1
+        num_additional = len(additional_fibs)
+        
+        scaled_morph = self._morph * num_additional
+        
+        for i, n in enumerate(additional_fibs):
+            weight = np.clip(scaled_morph - i, 0.0, 1.0)
+            
+            if weight > 0:
+                if self.frequency * n < self.sample_rate / 2:
+                    # 1/n amplitude scaling
+                    samples += weight * (1.0/n) * np.sin(phases * n)
         
         self.phase = (self.phase + num_samples * phase_increment) % (2 * np.pi)
         return samples.astype(np.float32)

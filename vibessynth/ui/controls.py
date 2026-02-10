@@ -31,7 +31,7 @@ class SynthControlWidget(QWidget):
         osc_layout.addWidget(QLabel("Type"))
         self.osc_type_combo = QComboBox()
         # "Mix Morph" is clearer than just "Morph" given we have others now
-        self.osc_type_combo.addItems(["Sine", "Square", "Morph", "Waveshaping", "Harmonic"])
+        self.osc_type_combo.addItems(["Sine", "Square", "Morph", "Waveshaping", "Harmonic", "Even Harmonic", "Fibonacci"])
         self.osc_type_combo.currentTextChanged.connect(self._on_osc_type_changed)
         osc_layout.addWidget(self.osc_type_combo)
         
@@ -97,11 +97,12 @@ class SynthControlWidget(QWidget):
         self._on_adsr_changed()
             
     def _on_osc_type_changed(self, text):
-        osc_type = text.lower()
+        osc_type = text.lower().replace(" ", "_") # Handle "Even Harmonic" -> "even_harmonic"
         self.oscillator_type_changed.emit(osc_type)
         
         # Enable morph slider only for morphable types
-        morphable_types = ["morph", "waveshaping", "harmonic"]
+        # Note: we compare against the normalized string (lowercase, underscored)
+        morphable_types = ["morph", "waveshaping", "harmonic", "even_harmonic", "fibonacci"]
         self.morph_slider.setEnabled(osc_type in morphable_types)
 
     def _on_morph_changed(self):

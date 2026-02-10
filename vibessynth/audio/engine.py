@@ -1,7 +1,7 @@
 import numpy as np
 import sounddevice as sd
 from typing import List, Optional
-from vibessynth.audio.oscillator import Oscillator, SineOscillator, SquareOscillator, MorphingOscillator, WaveshapingOscillator, HarmonicOscillator
+from vibessynth.audio.oscillator import Oscillator, SineOscillator, SquareOscillator, MorphingOscillator, WaveshapingOscillator, HarmonicOscillator, EvenHarmonicOscillator, FibonacciOscillator
 from vibessynth.audio.voice import Voice
 from vibessynth.audio.envelope import ADSREnvelope
 
@@ -53,7 +53,7 @@ class AudioEngine:
     def set_oscillator_type(self, osc_type: str):
         """Sets the oscillator type for new notes."""
         # Normalize keys to match UI or internal logic
-        # Valid: sine, square, morph, waveshaping, harmonic
+        # Valid: sine, square, morph, waveshaping, harmonic, even_harmonic, fibonacci
         self.oscillator_type = osc_type
 
     def set_morph_amount(self, amount: float):
@@ -82,6 +82,10 @@ class AudioEngine:
             osc = WaveshapingOscillator(frequency, self.sample_rate, self.morph_amount)
         elif self.oscillator_type == "harmonic":
             osc = HarmonicOscillator(frequency, self.sample_rate, self.morph_amount)
+        elif self.oscillator_type == "even_harmonic":
+            osc = EvenHarmonicOscillator(frequency, self.sample_rate, self.morph_amount)
+        elif self.oscillator_type == "fibonacci":
+            osc = FibonacciOscillator(frequency, self.sample_rate, self.morph_amount)
         else:
             osc = SineOscillator(frequency, self.sample_rate)
 
